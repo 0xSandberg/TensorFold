@@ -1,0 +1,29 @@
+== card before ==
+0 MiB, 40960 MiB
+3992
+== contracts ==
+-- symbols --
+PASS dsv41 symbols: every instance resolved (74 SMs)
+rc=0
+-- deq2-sweep --
+deq2-sweep: PASS (256 codes x 13 scales; e4m3 NaN lands as 7fff/7fff bf16)
+rc=0
+-- topk-sm80 --
+topk-sm80: the fallback's picks vs the reference selection (R 8, adversarial ties)
+  select (mode 0, k 512, NK 32768, row windows): PASS (8 rows, CL 8 ept 9)
+  blocks (mode 2, CB 2048, NK 32768, row windows): PASS (8 rows, CL 1 ept 9)
+  candidates (mode 3, k 512, NK 4096, one slot): PASS (8 rows, CL 1 ept 9)
+  topk decode NK 8192: R 1 median 55.3 us (CL 2 ept 9)
+  topk decode NK 8192: R 8 median 56.3 us (CL 2 ept 9)
+topk-sm80: PASS
+rc=0
+-- attn-heads --
+PASS attn-heads: 192 split-variant forms skipped on sm_80 (TF_DSV41_ATTN_SPLIT is an sm_90 kernel)
+PASS attn decode ring 256: R 1 median 112.6 us
+PASS attn decode ring 256: R 8 median 113.7 us
+PASS BITEXACT attn-heads: 48 forms of 24 heads == a 32-head launch's first 24 (no write past them); control caught; sha256 d3b7659db7928dbb69a724697a420c47c1b260007ee5bfe6e5a31ab3c6cc20f9
+rc=0
+== card after ==
+0 MiB, 40960 MiB
+3992
+== done ==
