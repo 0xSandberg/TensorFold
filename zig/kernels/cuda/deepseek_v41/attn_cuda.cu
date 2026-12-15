@@ -503,12 +503,12 @@ inline cudaError_t dispatch(const Args& a, int kw, bool rows, bool has_hi, cudaS
 }
 
 // PR-5's device contract: deq2's bf16x2 for every e4m3 code at one UE8M0 exponent field, the host
-// sweep compares against engram_rows.bf16(e4m3(code) x scale). 256 threads; the low byte sweeps
-// 255-code so both byte lanes see every value and the lane order is checked too.
+// sweep compares against engram_rows.bf16(e4m3(code) x scale). 256 threads; the low byte is code
+// and the high byte 255-code, so both byte lanes see every value and the lane order is checked too.
 __global__ void deq2_sweep_kernel(uint32_t* out, int sc) {
     const int c = threadIdx.x;
     if (c >= 256) return;
-    out[c] = deq2(static_cast<uint32_t>(c) << 8 | static_cast<uint32_t>(255 - c), pow2b(sc), pow2b(sc));
+    out[c] = deq2(static_cast<uint32_t>(255 - c) << 8 | static_cast<uint32_t>(c), pow2b(sc), pow2b(sc));
 }
 
 }  // namespace dsv41_attn

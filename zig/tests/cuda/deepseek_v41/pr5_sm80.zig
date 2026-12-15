@@ -34,7 +34,10 @@ fn e4m3(b: u8) f32 {
 }
 
 fn bf16(x: f32) u16 {
-    if (std.math.isNan(x)) return 0xFFFF;
+    // models the device tail: __float2bfloat16_rn canonicalizes NaN to 0x7fff regardless of the
+    // fp16 NaN's sign, identically on the sm_80 twin and the sm_89+ hardware path (same function),
+    // so the full word stays bit-comparable.
+    if (std.math.isNan(x)) return 0x7FFF;
     const u: u32 = @bitCast(x);
     return @intCast((u +% (0x7FFF + ((u >> 16) & 1))) >> 16);
 }
@@ -71,20 +74,11 @@ pub fn runDeq2(gpu: Gpu, k: *const dsv41.Kernels) !void {
             const lo = bf16(e4m3(@intCast(c)) * s);
             const hi = bf16(e4m3(@intCast(255 - c)) * s);
             const want: u32 = @as(u32, hi) << 16 | lo;
-            if (host[c] == want) continue;
-            // the NaN codes' bf16 payload is the hardware path's business: NaN-ness and sign only
             const l: u16 = @truncate(host[c]);
             const h: u16 = @truncate(host[c] >> 16);
-            var ok = true;
-            if (c == 0x7F or c == 0xFF) {
-                ok = (l & 0x7C00) == 0x7C00 and (l & 0x03FF) != 0 and ((l & 0x8000) != 0) == (c >= 0x80);
-                nan_lo = l;
-            }
-            if (255 - c == 0x7F or 255 - c == 0xFF) {
-                ok = (h & 0x7C00) == 0x7C00 and (h & 0x03FF) != 0 and ((h & 0x8000) != 0) == (255 - c >= 0x80);
-                nan_hi = h;
-            }
-            if (!ok) {
+            if (c == 0x7F or c == 0xFF) nan_lo = l;
+            if (255 - c == 0x7F or 255 - c == 0xFF) nan_hi = h;
+            if (host[c] != want) {
                 std.debug.print("deq2-sweep: sc {d} code {d}: {x:0>8} want {x:0>8}\n", .{ sc, c, host[c], want });
                 bad += 1;
             }
