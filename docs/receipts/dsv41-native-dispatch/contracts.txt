@@ -1,0 +1,13 @@
+== card before ==
+0 MiB, 40960 MiB
+3992
+== run 1: no opt-in (expect the backend refusal naming the opt-in) ==
+tensorfold: DeepSeek-V4.1 CUDA is experimental in 1.1.1 while whole-model gate #827 is pending; set TF_EXPERIMENTAL=deepseek to opt in
+rc=1
+== run 2: TF_EXPERIMENTAL=deepseek, no TF_DSV41_ASSETS (expect: TF_DSV41_ASSETS: the dir with rope.bin ...) ==
+tensorfold: TF_DSV41_ASSETS: the dir with rope.bin, engram-token-map.bin and aot/ (cuda_model.zig)
+rc=1
+== card after ==
+0 MiB, 40960 MiB
+3992
+== done ==
