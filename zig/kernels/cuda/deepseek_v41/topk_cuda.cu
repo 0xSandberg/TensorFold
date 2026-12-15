@@ -364,16 +364,16 @@ __global__ void __launch_bounds__(NT, 1) topk_kernel(Args a) {
         __syncthreads();
     }
     int tgt, teq;
-    const int pre_eq = block_scan(eq, ws, &teq);
+    block_scan(eq, ws, &teq);
     block_scan(gt, ws, &tgt);
     const int need = J.k - above;                                // equal images to take (quota mode)
     const int quota = quota_mode ? max(0, min(teq, need)) : teq; // one rank: the cluster's slice share
     const int total = tgt + quota;
-    const int sel = gt + max(0, min(eq, quota - pre_eq));        // this thread's picks over the whole row
-    int tsel;
-    const int off = block_scan(sel, ws, &tsel);
+    // write: per chunk the cluster's semantics. A thread owns ept consecutive entries, so the block
+    // scan in thread order is the chunk's entry order -- the scans live INSIDE the chunk loop and the
+    // equal prefix / output offset carry across chunks as block totals (every thread sums the same).
     int* orow = J.out + static_cast<long long>(r) * J.os;
-    int vis = 0, er = pre_eq, o = off;                           // er/o run across chunks (scan order)
+    int vis = 0, o_base = 0, eq_carry = 0;
     for (int c = 0; c < chunks; ++c) {
         const int lo = c * SL, cn = max(0, min(SL, n - lo));
         for (int i = tid; i < SL; i += NT) {
@@ -399,6 +399,21 @@ __global__ void __launch_bounds__(NT, 1) topk_kernel(Args a) {
         }
         __syncthreads();
         const int e0 = tid * J.ept;
+        int wgt = 0, weq = 0;
+        for (int x = 0; x < J.ept; ++x) {
+            const uint32_t v = img[e0 + x];
+            if (v == 0) continue;
+            const uint32_t mv = v & pmask;
+            wgt += mv > prefix;
+            weq += mv == prefix;
+        }
+        int ceq, tsel;
+        const int pre_eq = block_scan(weq, ws, &ceq);
+        const int sel = wgt + max(0, min(weq, quota - (eq_carry + pre_eq)));
+        int er = eq_carry + pre_eq;
+        eq_carry += ceq;
+        int o = o_base + block_scan(sel, ws, &tsel);
+        o_base += tsel;
         for (int x = 0; x < J.ept; ++x) {
             const uint32_t v = img[e0 + x];
             if (v == 0) continue;

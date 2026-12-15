@@ -248,12 +248,17 @@ pub fn run(gpu: Gpu, k: *const dsv41.Kernels) !void {
     var prng = std.Random.DefaultPrng.init(0x2470_24);
     const rng = prng.random();
     var cases: usize = 0;
+    var skipped: usize = 0;
     var digest = std.crypto.hash.sha2.Sha256.init(.{});
     for ([_]usize{ 1, 2, 5 }) |R| {
         const x = try rows(a, &b, rng, R);
         for ([_]u32{ 2, 4 }) |kw| for ([_]bool{ false, true }) |rm| for ([_]bool{ false, true }) |hi| for ([_]bool{ true, false }) |comp| {
             for ([_][2]u32{ .{ 0, 0 }, .{ 1, 0 }, .{ 1, 1 }, .{ 4, 0 }, .{ 4, 1 } }) |sp| {
                 const f: Form = .{ .kw = kw, .rows = rm, .hi = hi, .split = sp[0], .qrope = sp[1] == 1, .comp = comp };
+                if (f.split != 0 and k.ops.cap < 90) {
+                    skipped += 1; // the split variant is an sm_90 cluster kernel (PR-5): skipped on sm_80
+                    continue;
+                }
                 const got = try launch(gpu, &b, k, stream, &x, f, share_heads, x.q_share, x.sink_share);
                 defer gpu.gpa.free(got);
                 const full = try launch(gpu, &b, k, stream, &x, f, full_heads, x.q_full, x.sink_full);
@@ -271,8 +276,10 @@ pub fn run(gpu: Gpu, k: *const dsv41.Kernels) !void {
         b.deinit();
         b = .{ .gpu = gpu };
     }
+    if (skipped > 0) check.pass("attn-heads: {d} split-variant forms skipped on sm_80 (TF_DSV41_ATTN_SPLIT is an sm_90 kernel)", .{skipped});
     // control: one element of share head 23 changed in the full launch's q must change that head's bytes and only it
-    {
+    // (the form is split 4, which refuses below sm_90, so the control runs only where the variant exists)
+    if (k.ops.cap >= 90) {
         const x = try rows(a, &b, rng, 2);
         const f: Form = .{ .kw = 4, .rows = true, .hi = true, .split = 4, .qrope = false, .comp = true };
         const before = try launch(gpu, &b, k, stream, &x, f, full_heads, x.q_full, x.sink_full);

@@ -49,7 +49,7 @@ fn ue8m0(code: u8) f32 {
 
 pub fn runDeq2(gpu: Gpu, k: *const dsv41.Kernels) !void {
     const d = gpu.d;
-    const fun = try k.mods[7].function("_ZN10dsv41_attn17deq2_sweep_kernelEPij");
+    const fun = try k.mods[7].function("_ZN10dsv41_attn17deq2_sweep_kernelEPji");
     var stream = try cuda.Stream.init(d, false);
     defer stream.deinit();
     var out = try cuda.DeviceBuffer.alloc(d, 4 * 256);
